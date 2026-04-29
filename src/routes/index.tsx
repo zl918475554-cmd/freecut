@@ -1,5 +1,6 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { Layers, ArrowRight, Play, FolderOpen, Download, Star, ExternalLink } from 'lucide-react'
+import { useState, useCallback } from 'react'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { Upload, Layers, ArrowRight, Play, FolderOpen, Download, Star, ExternalLink } from 'lucide-react'
 import { FreeCutLogo } from '@/components/brand/freecut-logo'
 import { Button } from '@/components/ui/button'
 import {
@@ -8,6 +9,15 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion'
+import { LandingUpload } from '@/features/landing-upload/components/landing-upload'
+import { getBrowserInfo, getFeatureSupport, checkEssentialFeatures } from '@/infrastructure/browser/feature-detection'
+import type { UploadRecord } from '@/features/landing-upload/types/upload'
+import { useCreateProject } from '@/features/projects/hooks/use-project-actions'
+import { toast } from 'sonner'
+import { createLogger } from '@/shared/logging/logger'
+import { useProjectStore } from '@/features/projects/stores/project-store'
+
+const logger = createLogger('LandingPage')
 
 export const Route = createFileRoute('/')({
   component: LandingPage,
@@ -35,17 +45,27 @@ const faqItems = [
     answer: (
       <>
         <p className="mb-3">
-          FreeCut currently works best in Chrome or Edge 113+. It relies on modern browser APIs like
-          WebGPU, WebCodecs, OPFS, and File System Access, so the full workflow is currently
-          Chromium-first.
+          FreeCut works best in Chrome or Edge 113+ with full feature support. For other browsers,
+          we provide limited functionality with standard file input fallback. The following features
+          are required for full editing:
         </p>
-        <p>
+        <ul className="list-disc pl-5 space-y-1 mb-3 text-sm">
+          <li><strong>WebGPU</strong> - Hardware-accelerated video rendering</li>
+          <li><strong>WebCodecs</strong> - Video encoding and decoding</li>
+          <li><strong>OPFS</strong> - Origin Private File System for media storage</li>
+          <li><strong>File System Access API</strong> - Direct local file access (Chromium-only)</li>
+        </ul>
+        <p className="mb-2">
           <strong>Brave users:</strong> The File System Access API is disabled by default. To enable
           it, navigate to{' '}
           <code className="rounded bg-muted px-1 py-0.5 text-xs">
             brave://flags/#file-system-access-api
           </code>
           , set it to <strong>Enabled</strong>, and relaunch the browser.
+        </p>
+        <p className="text-sm text-muted-foreground">
+          You can check your browser&apos;s feature support below or use our limited fallback mode
+          with standard file inputs.
         </p>
       </>
     ),
@@ -74,7 +94,7 @@ const faqItems = [
           >
             Mediabunny
           </a>{' '}
-          for making browser-based video encoding easy. This project wouldn't exist without their
+          for making browser-based video encoding easy. This project wouldn&apos;t exist without their
           amazing work!
         </p>
         <p className="mb-2 font-medium text-foreground">Built with:</p>
@@ -129,18 +149,117 @@ const showcaseItems = [
 ]
 
 function LandingPage() {
+  const navigate = useNavigate()
+  const createProject = useCreateProject()
+  const [isCreatingProject, setIsCreatingProject] = useState(false)
+
+  const handleEditWithMedia = useCallback(
+    async (record: UploadRecord) => {
+      logger.info(`Starting edit from upload record: ${record.fileName}`)
+
+      const browserInfo = getBrowserInfo()
+      const features = getFeatureSupport()
+      const essential = checkEssentialFeatures()
+
+      if (!essential.canEdit) {
+        toast.error('Browser not fully supported', {
+          description:
+            'Your browser does not support essential features for video editing. Please use Chrome or Edge 113+.',
+          duration: 8000,
+        })
+        return
+      }
+
+      if (!features.fileSystemAccess) {
+        toast.warning('Limited functionality', {
+          description:
+            'File System Access API not available. Some features may be limited. Consider using Chrome or Edge.',
+          duration: 5000,
+        })
+      }
+
+      setIsCreatingProject(true)
+
+      try {
+        const fileNameWithoutExt = record.fileName.replace(/\.[^.]+$/, '')
+        const projectName = fileNameWithoutExt || 'New Project'
+
+        const width = record.metadata?.width || 1920
+        const height = record.metadata?.height || 1080
+        const fps = record.metadata?.fps || 30
+
+        const projectData = {
+          name: projectName,
+          description: `Project created from uploaded file: ${record.fileName}`,
+          width,
+          height,
+          fps,
+        }
+
+        logger.info(`Creating project with settings: ${width}x${height} @ ${fps}fps`)
+
+        const result = await createProject(projectData)
+
+        if (result.success && result.project) {
+          toast.success('Project created', {
+            description: `Opening editor for "${result.project.name}"`,
+          })
+
+          navigate({
+            to: '/editor/$projectId',
+            params: { projectId: result.project.id },
+          })
+        } else {
+          logger.error(`Project creation failed: ${result.error}`)
+          toast.error('Failed to create project', {
+            description: result.error || 'Please try again',
+          })
+        }
+      } catch (error) {
+        logger.error('Failed to create project from upload:', error)
+        toast.error('Failed to create project', {
+          description: 'An unexpected error occurred. Please try again.',
+        })
+      } finally {
+        setIsCreatingProject(false)
+      }
+    },
+    [createProject, navigate],
+  )
+
   return (
     <div className="min-h-screen bg-background text-foreground select-text">
+      {/* Navigation Header */}
+      <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-sm">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+          <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+            <FreeCutLogo variant="full" size="md" />
+          </Link>
+          <div className="flex items-center gap-3">
+            <Link to="/projects">
+              <Button variant="ghost" size="sm" className="gap-2">
+                <FolderOpen className="w-4 h-4" />
+                Projects
+              </Button>
+            </Link>
+            <Link to="/projects/new">
+              <Button variant="outline" size="sm" className="gap-2">
+                <Upload className="w-4 h-4" />
+                New Project
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </header>
+
       {/* Hero Section */}
-      <section className="relative flex min-h-[60vh] flex-col items-center justify-center px-6 py-12">
-        {/* Subtle gradient background */}
+      <section className="relative flex min-h-[50vh] flex-col items-center justify-center px-6 py-12">
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="absolute left-1/2 top-1/2 h-[600px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/5 blur-3xl" />
         </div>
 
         <div className="relative z-10 flex flex-col items-center text-center animate-fade-in">
           <div className="mb-6 flex items-center gap-3">
-            <FreeCutLogo size="lg" />
             <span className="rounded-full bg-primary/15 px-3 py-1 text-xs font-medium text-primary">
               Beta
             </span>
@@ -181,6 +300,23 @@ function LandingPage() {
         </div>
       </section>
 
+      {/* Upload Section */}
+      <section className="border-t border-border bg-card/30 px-6 py-12">
+        <div className="mx-auto max-w-4xl">
+          <div className="mb-8 text-center">
+            <h2 className="mb-4 text-3xl font-bold tracking-tight sm:text-4xl">
+              Upload Media Files
+            </h2>
+            <p className="mx-auto max-w-2xl text-muted-foreground">
+              Upload your video, audio, and image files directly from your browser. Your files are
+              stored locally using modern browser storage APIs.
+            </p>
+          </div>
+
+          <LandingUpload onEditWithMedia={handleEditWithMedia} />
+        </div>
+      </section>
+
       {/* Showcase Bento Grid */}
       <section className="border-t border-border px-6 py-20">
         <div className="mx-auto max-w-6xl">
@@ -199,7 +335,6 @@ function LandingPage() {
                 key={item.id}
                 className={`group relative overflow-hidden rounded-xl border border-border bg-card transition-all hover:border-primary/50 hover:shadow-lg hover:shadow-primary/5 ${item.className}`}
               >
-                {/* Media placeholder or actual media */}
                 <div className={`relative ${item.aspectClass} w-full overflow-hidden bg-muted`}>
                   {item.media ? (
                     <img
@@ -208,13 +343,11 @@ function LandingPage() {
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                   ) : (
-                    /* Placeholder with icon */
                     <div className="absolute inset-0 flex items-center justify-center">
                       <div className="flex flex-col items-center gap-3 text-muted-foreground/50">
                         <item.icon className="h-12 w-12" />
                         <span className="text-xs uppercase tracking-wider">Screenshot</span>
                       </div>
-                      {/* Subtle grid pattern */}
                       <div
                         className="absolute inset-0 opacity-[0.03]"
                         style={{
@@ -227,7 +360,6 @@ function LandingPage() {
                   )}
                 </div>
 
-                {/* Content overlay */}
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-card via-card/95 to-transparent p-4 pt-8">
                   <div className="flex items-center gap-2">
                     <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/10">
@@ -251,7 +383,7 @@ function LandingPage() {
           <div className="mb-10 text-center">
             <h2 className="mb-4 text-3xl font-bold tracking-tight sm:text-4xl">See it in Action</h2>
             <p className="mx-auto max-w-2xl text-muted-foreground">
-              Watch a quick demo of FreeCut's editing capabilities.
+              Watch a quick demo of FreeCut&apos;s editing capabilities.
             </p>
           </div>
 
