@@ -1,5 +1,3 @@
-import type { MediaStorageType } from '@/types/storage'
-
 export type UploadRecordStatus = 'uploading' | 'processing' | 'ready' | 'error'
 
 export interface UploadRecord {

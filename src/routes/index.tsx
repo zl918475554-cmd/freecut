@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useCallback } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Upload, Layers, ArrowRight, Play, FolderOpen, Download, Star, ExternalLink } from 'lucide-react'
 import { FreeCutLogo } from '@/components/brand/freecut-logo'
@@ -10,14 +10,45 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion'
 import { LandingUpload } from '@/features/landing-upload/components/landing-upload'
-import { getBrowserInfo, getFeatureSupport, checkEssentialFeatures } from '@/infrastructure/browser/feature-detection'
+import { getFeatureSupport, checkEssentialFeatures } from '@/infrastructure/browser/feature-detection'
 import type { UploadRecord } from '@/features/landing-upload/types/upload'
-import { useCreateProject } from '@/features/projects/hooks/use-project-actions'
 import { toast } from 'sonner'
 import { createLogger } from '@/shared/logging/logger'
-import { useProjectStore } from '@/features/projects/stores/project-store'
 
 const logger = createLogger('LandingPage')
+
+export const UPLOAD_MEDIA_STORAGE_KEY = 'freecut_uploaded_media_for_project'
+
+export interface PendingUploadMedia {
+  recordId: string
+  fileName: string
+  fileSize: number
+  mimeType: string
+  opfsPath: string
+  width?: number
+  height?: number
+  fps?: number
+  duration?: number
+}
+
+function savePendingMediaToStorage(record: UploadRecord): void {
+  try {
+    const media: PendingUploadMedia = {
+      recordId: record.id,
+      fileName: record.fileName,
+      fileSize: record.fileSize,
+      mimeType: record.mimeType,
+      opfsPath: record.opfsPath,
+      width: record.metadata?.width,
+      height: record.metadata?.height,
+      fps: record.metadata?.fps,
+      duration: record.metadata?.duration,
+    }
+    sessionStorage.setItem(UPLOAD_MEDIA_STORAGE_KEY, JSON.stringify(media))
+  } catch (error) {
+    logger.error('Failed to save pending media to storage:', error)
+  }
+}
 
 export const Route = createFileRoute('/')({
   component: LandingPage,
@@ -150,14 +181,11 @@ const showcaseItems = [
 
 function LandingPage() {
   const navigate = useNavigate()
-  const createProject = useCreateProject()
-  const [isCreatingProject, setIsCreatingProject] = useState(false)
 
   const handleEditWithMedia = useCallback(
-    async (record: UploadRecord) => {
-      logger.info(`Starting edit from upload record: ${record.fileName}`)
+    (record: UploadRecord) => {
+      logger.info(`Preparing to edit from upload record: ${record.fileName}`)
 
-      const browserInfo = getBrowserInfo()
       const features = getFeatureSupport()
       const essential = checkEssentialFeatures()
 
@@ -178,58 +206,21 @@ function LandingPage() {
         })
       }
 
-      setIsCreatingProject(true)
+      savePendingMediaToStorage(record)
 
-      try {
-        const fileNameWithoutExt = record.fileName.replace(/\.[^.]+$/, '')
-        const projectName = fileNameWithoutExt || 'New Project'
+      toast.info('Redirecting to project creation', {
+        description: `Setting up project for "${record.fileName}"`,
+      })
 
-        const width = record.metadata?.width || 1920
-        const height = record.metadata?.height || 1080
-        const fps = record.metadata?.fps || 30
-
-        const projectData = {
-          name: projectName,
-          description: `Project created from uploaded file: ${record.fileName}`,
-          width,
-          height,
-          fps,
-        }
-
-        logger.info(`Creating project with settings: ${width}x${height} @ ${fps}fps`)
-
-        const result = await createProject(projectData)
-
-        if (result.success && result.project) {
-          toast.success('Project created', {
-            description: `Opening editor for "${result.project.name}"`,
-          })
-
-          navigate({
-            to: '/editor/$projectId',
-            params: { projectId: result.project.id },
-          })
-        } else {
-          logger.error(`Project creation failed: ${result.error}`)
-          toast.error('Failed to create project', {
-            description: result.error || 'Please try again',
-          })
-        }
-      } catch (error) {
-        logger.error('Failed to create project from upload:', error)
-        toast.error('Failed to create project', {
-          description: 'An unexpected error occurred. Please try again.',
-        })
-      } finally {
-        setIsCreatingProject(false)
-      }
+      navigate({
+        to: '/projects/new',
+      })
     },
-    [createProject, navigate],
+    [navigate],
   )
 
   return (
     <div className="min-h-screen bg-background text-foreground select-text">
-      {/* Navigation Header */}
       <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-sm">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
@@ -252,7 +243,6 @@ function LandingPage() {
         </div>
       </header>
 
-      {/* Hero Section */}
       <section className="relative flex min-h-[50vh] flex-col items-center justify-center px-6 py-12">
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="absolute left-1/2 top-1/2 h-[600px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/5 blur-3xl" />
@@ -300,7 +290,6 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* Upload Section */}
       <section className="border-t border-border bg-card/30 px-6 py-12">
         <div className="mx-auto max-w-4xl">
           <div className="mb-8 text-center">
@@ -317,7 +306,6 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* Showcase Bento Grid */}
       <section className="border-t border-border px-6 py-20">
         <div className="mx-auto max-w-6xl">
           <div className="mb-12 text-center">
@@ -377,7 +365,6 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* Demo Video Section */}
       <section className="border-t border-border px-6 py-20">
         <div className="mx-auto max-w-4xl">
           <div className="mb-10 text-center">
@@ -414,7 +401,6 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* FAQ Section */}
       <section className="border-t border-border bg-card/50 px-6 py-20">
         <div className="mx-auto max-w-3xl">
           <div className="mb-10 text-center">
@@ -435,7 +421,6 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* CTA Footer Section */}
       <section className="border-t border-border px-6 py-20">
         <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
           <h2 className="mb-4 text-2xl font-bold sm:text-3xl">Ready to start editing?</h2>
@@ -464,7 +449,6 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* Footer */}
       <footer className="border-t border-border px-6 py-8">
         <div className="mx-auto max-w-5xl text-center text-sm text-muted-foreground">
           MIT License © {new Date().getFullYear()} FreeCut

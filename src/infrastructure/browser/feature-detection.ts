@@ -25,7 +25,9 @@ export interface BrowserInfo {
 
 export interface FeatureCheckResult {
   supported: boolean
+  canEdit: boolean
   message: string
+  missingFeatures: string[]
   suggestions?: string[]
 }
 
@@ -54,19 +56,19 @@ export function getBrowserInfo(): BrowserInfo {
   if (isChrome) {
     name = 'Chrome'
     const match = ua.match(/Chrome\/(\d+)/)
-    version = match ? match[1] : '0'
+    version = match ? (match[1] ?? '0') : '0'
   } else if (isEdge) {
     name = 'Edge'
     const match = ua.match(/Edg\/(\d+)/)
-    version = match ? match[1] : '0'
+    version = match ? (match[1] ?? '0') : '0'
   } else if (isFirefox) {
     name = 'Firefox'
     const match = ua.match(/Firefox\/(\d+)/)
-    version = match ? match[1] : '0'
+    version = match ? (match[1] ?? '0') : '0'
   } else if (isSafari) {
     name = 'Safari'
     const match = ua.match(/Version\/(\d+)/)
-    version = match ? match[1] : '0'
+    version = match ? (match[1] ?? '0') : '0'
   } else if (isBrave) {
     name = 'Brave'
   }
@@ -90,8 +92,6 @@ export function getFeatureSupport(): BrowserFeatureSupport {
   if (cachedFeatures) {
     return cachedFeatures
   }
-
-  const isBrowser = typeof window !== 'undefined'
 
   cachedFeatures = {
     fileSystemAccess: isFileSystemAccessSupported(),
@@ -175,7 +175,9 @@ export function checkEssentialFeatures(): FeatureCheckResult {
   if (missing.length === 0) {
     return {
       supported: true,
+      canEdit: true,
       message: 'All essential features are supported.',
+      missingFeatures: [],
     }
   }
 
@@ -203,7 +205,9 @@ export function checkEssentialFeatures(): FeatureCheckResult {
 
   return {
     supported: false,
+    canEdit: false,
     message: `Missing essential features: ${missing.join(', ')}`,
+    missingFeatures: missing,
     suggestions,
   }
 }
@@ -222,7 +226,9 @@ export function checkWorkspaceFeatures(): FeatureCheckResult {
   if (missing.length === 0) {
     return {
       supported: true,
+      canEdit: true,
       message: 'All workspace features are supported.',
+      missingFeatures: [],
     }
   }
 
@@ -243,7 +249,9 @@ export function checkWorkspaceFeatures(): FeatureCheckResult {
 
   return {
     supported: false,
+    canEdit: missing.length === 0,
     message: `File System Access API is not available.`,
+    missingFeatures: missing,
     suggestions,
   }
 }
