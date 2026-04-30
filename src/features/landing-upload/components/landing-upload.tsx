@@ -4,8 +4,8 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/shared/ui/cn'
 import { formatBytes } from '@/shared/utils/format-utils'
 import { getMediaType, validateMediaFile } from '@/features/media-library/utils/validation'
-import { useLandingUploadStore } from '../stores/upload-store'
-import type { UploadRecord, UploadProgress, UploadError } from '../types/upload'
+import { useLandingUploadStore, type UploadProgress, type UploadError } from '../stores/upload-store'
+import type { UploadRecord } from '../types/upload'
 
 interface LandingUploadProps {
   onEditWithMedia?: (record: UploadRecord) => void
@@ -292,7 +292,7 @@ export function LandingUpload({ onEditWithMedia }: LandingUploadProps) {
   )
 
   const handleDismissError = useCallback(
-    (mediaId: string) => {
+    (_mediaId: string) => {
       clearError()
     },
     [clearError],
