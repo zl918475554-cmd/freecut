@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { Layers, ArrowRight, Play, FolderOpen, Download, Star, ExternalLink, GripVertical, Settings, X } from 'lucide-react'
+import { Layers, ArrowRight, Play, FolderOpen, Download, Star, ExternalLink, GripVertical, Settings } from 'lucide-react'
 import { FreeCutLogo } from '@/components/brand/freecut-logo'
 import { Button } from '@/components/ui/button'
 import {
@@ -27,21 +27,13 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { cn } from '@/shared/ui/cn'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -524,18 +516,14 @@ function OrderSettingsDialog({
     onOpenChange(false)
   }
 
+  useEffect(() => {
+    if (open) {
+      setLocalOrder(sectionOrder)
+    }
+  }, [open, sectionOrder])
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className="fixed bottom-4 right-4 z-50 gap-2 shadow-lg"
-        >
-          <Settings className="h-4 w-4" />
-          排序设置
-        </Button>
-      </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>调整模块排序</DialogTitle>
@@ -622,6 +610,16 @@ function LandingPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground select-text">
+      <Button
+        variant="outline"
+        size="sm"
+        className="fixed bottom-4 right-4 z-50 gap-2 shadow-lg"
+        onClick={() => setSettingsOpen(true)}
+      >
+        <Settings className="h-4 w-4" />
+        排序设置
+      </Button>
+
       <OrderSettingsDialog
         sectionOrder={sectionOrder}
         onUpdateOrder={handleUpdateOrder}
